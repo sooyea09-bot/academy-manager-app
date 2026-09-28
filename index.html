@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v42 -->
+<!-- build: v43 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -2471,6 +2471,7 @@ function selScName(nm){ if(nm)curScName=nm; renderScores(); }
 function renderScoreCard(){
   const nm=curScName; if(!nm) return;
   const tab=scTypeOf(nm); curScTab=tab;
+  if(typeof uniSyncScores==='function')uniSyncScores(nm,tab);
   const db=tab==='high'?DB.scHigh:DB.scMid;
   if(!db[nm]){ const fields=getCfgFields(tab); db[nm]={rows:fields.map(f=>({label:f.label,dir:f.dir,vals:[null,null,null,null,null,null,null,null]}))}; }
   const sd=db[nm];const st=DB.students.find(s=>s.name===nm);const info=scAllStudents().find(x=>x.name===nm);
@@ -2497,8 +2498,10 @@ function editScCell(nm,tab,ri,ci,el){
 }
 function syncLessonScore(nm,tab,ri,ci){
   // 성적카드 수정 시 수업진도에도 반영
-  if(!DB.lessons[nm]||ci>=DB.lessons[nm].rows.length)return;
-  const row=DB.lessons[nm].rows[ci];
+  if(!DB.lessons[nm])return;
+  const sn=ci+1;
+  const row=(DB.lessons[nm].rows||[]).find(x=>parseInt(String(x.no||'').replace(/[^0-9]/g,''))===sn);
+  if(!row)return;
   const db=tab==='mid'?DB.scMid:DB.scHigh;if(!db[nm])return;
   const v=db[nm].rows[ri].vals[ci];
   if(ri===0)row.word=v;else if(ri===1)row.baek=v;else if(ri===2)row.dan=v;else if(ri===3)row.rev=v;
@@ -2655,6 +2658,15 @@ function renderLesson(){
   showLesson(nm);
 }
 function getCfg(){return DB.cfg||INIT.cfg;}
+function uniSyncScores(nm,tab){
+  const ld=DB.lessons&&DB.lessons[nm]; if(!ld||!ld.rows||!ld.rows.length) return;
+  const db=tab==='high'?(DB.scHigh=DB.scHigh||{}):(DB.scMid=DB.scMid||{});
+  if(!db[nm]){ const ff=getCfgFields(tab); db[nm]={rows:ff.map(f=>({label:f.label,dir:f.dir,vals:Array(8).fill(null)}))}; }
+  const sc=db[nm].rows;
+  const num=v=>{const t=String(v==null?'':v).replace(/[^0-9.\-]/g,'');const n=Number(t);return(t===''||isNaN(n))?null:n;};
+  const setv=(i,idx,v)=>{ if(!sc[i]||idx<0||idx>7)return; const nv=num(v); if(nv==null)return; while(sc[i].vals.length<idx+1) sc[i].vals.push(null); sc[i].vals[idx]=nv; };
+  ld.rows.forEach(r=>{ const sn=parseInt(String(r.no||'').replace(/[^0-9]/g,'')); if(isNaN(sn)||sn<1||sn>8) return; const idx=sn-1; setv(0,idx,r.word); setv(1,idx,r.baek); setv(2,idx,r.dan); setv(3,idx,r.rev); });
+}
 function getCfgFields(stype){
   const cfg=getCfg();
   return stype==='high'?(cfg.highFields||INIT.cfg.highFields):(cfg.midFields||INIT.cfg.midFields);
@@ -2989,7 +3001,7 @@ function saveLR(nm){
   // 자동 연동: 성적카드 업데이트
   const st=DB.students.find(s=>s.name===nm);const tab=st?.stype||'mid';const db=tab==='mid'?DB.scMid:DB.scHigh;
   if(!db[nm])db[nm]={rows:[{label:'단어(틀린수)',dir:'down',vals:Array(8).fill(null)},{label:'백지(틀린수)',dir:'down',vals:Array(8).fill(null)},{label:tab==='mid'?'단원(점수)':'모의(점수)',dir:'up',vals:Array(8).fill(null)},{label:tab==='mid'?'복습(점수)':'미니(틀린수)',dir:tab==='mid'?'up':'down',vals:Array(8).fill(null)}]};
-  const ci=DB.lessons[nm].rows.length-1;if(ci<8){const sc=db[nm].rows;if(row.word!=null)sc[0].vals[ci]=row.word;if(row.baek!=null)sc[1].vals[ci]=row.baek;if(row.dan!=null)sc[2].vals[ci]=row.dan;if(row.rev!=null)sc[3].vals[ci]=row.rev;}
+  const ci=(parseInt(String(row.no||'').replace(/[^0-9]/g,''))||0)-1;if(ci>=0&&ci<8){const sc=db[nm].rows;if(row.word!=null)sc[0].vals[ci]=row.word;if(row.baek!=null)sc[1].vals[ci]=row.baek;if(row.dan!=null)sc[2].vals[ci]=row.dan;if(row.rev!=null)sc[3].vals[ci]=row.rev;}
   save();closeMod();showLesson(nm);refreshDerived();
 }
 function openLessonEditList(){
@@ -3494,7 +3506,7 @@ function renderUnifiedInit(){
 function renderUnified(nm){
   if(!nm)return;
   const ld=DB.lessons[nm];if(ld&&ld.rows) clSortLessonRows(ld.rows);const st=DB.students.find(s=>s.name===nm);
-  const tab=st?.stype||'mid';const db=tab==='mid'?DB.scMid:DB.scHigh;const sd=db[nm];
+  const tab=st?.stype||'mid';if(typeof uniSyncScores==='function')uniSyncScores(nm,tab);const db=tab==='mid'?DB.scMid:DB.scHigh;const sd=db[nm];
   const cfg=getCfg();const fields=getCfgFields(tab);
   const showHw=cfg.hw!==false;const showAtt=cfg.att!==false;const showNote=cfg.note===true;
   const scoreCols=fields.slice(0,6); // 최대 6개 (수업진도와 동일)
