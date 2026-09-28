@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v43 -->
+<!-- build: v44 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -2664,8 +2664,8 @@ function uniSyncScores(nm,tab){
   if(!db[nm]){ const ff=getCfgFields(tab); db[nm]={rows:ff.map(f=>({label:f.label,dir:f.dir,vals:Array(8).fill(null)}))}; }
   const sc=db[nm].rows;
   const num=v=>{const t=String(v==null?'':v).replace(/[^0-9.\-]/g,'');const n=Number(t);return(t===''||isNaN(n))?null:n;};
-  const setv=(i,idx,v)=>{ if(!sc[i]||idx<0||idx>7)return; const nv=num(v); if(nv==null)return; while(sc[i].vals.length<idx+1) sc[i].vals.push(null); sc[i].vals[idx]=nv; };
-  ld.rows.forEach(r=>{ const sn=parseInt(String(r.no||'').replace(/[^0-9]/g,'')); if(isNaN(sn)||sn<1||sn>8) return; const idx=sn-1; setv(0,idx,r.word); setv(1,idx,r.baek); setv(2,idx,r.dan); setv(3,idx,r.rev); });
+  const keys=['word','baek','dan','rev','ext1','ext2'];
+  ld.rows.forEach(r=>{ const sn=parseInt(String(r.no||'').replace(/[^0-9]/g,'')); if(isNaN(sn)||sn<1||sn>8) return; const idx=sn-1; keys.forEach((k,i)=>{ if(!sc[i])return; while(sc[i].vals.length<idx+1) sc[i].vals.push(null); sc[i].vals[idx]=num(r[k]); }); });
 }
 function getCfgFields(stype){
   const cfg=getCfg();
