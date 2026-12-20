@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v44 -->
+<!-- build: v45 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -600,7 +600,6 @@ tr:hover .ta{opacity:1}
     <div class="sb-sec">
       <span class="sb-lbl">학생 관리</span>
       <div class="ni" data-p="students"><span class="ni-ic">👤</span>학생 관리</div>
-      <div class="ni" data-p="scores"><span class="ni-ic">📊</span>성적 카드</div>
       <div class="ni" data-p="attendance"><span class="ni-ic">📋</span>출석부</div>
     </div>
     <div class="sb-sec">
@@ -1682,7 +1681,7 @@ function ensureStudentRecords(){
     if(!DB.attendance.some(a=>a.name===nm)){
       DB.attendance.push({id:nid(DB.attendance), name:nm, school:s.school||'', grade:s.grade||'', s:['','','','','','','','']});
       changed = true;
-    }
+    } else { const aa=DB.attendance.find(a=>a.name===nm); if(aa){ if(aa.school!==(s.school||'')){aa.school=s.school||'';changed=true;} if(aa.grade!==(s.grade||'')){aa.grade=s.grade||'';changed=true;} } }
     // 3) 수업 진도 + 피드백 (빈 기록 틀 생성 → 통합에도 자동 노출)
     if(!DB.lessons[nm]){
       DB.lessons[nm] = {period:'', attend:'', summary:'', goal:'', rows:[]};
@@ -1692,7 +1691,7 @@ function ensureStudentRecords(){
     if(!DB.exams.some(e=>e.name===nm)){
       DB.exams.push({id:nid(DB.exams), name:nm, school:s.school||'', grade:s.grade||'', exam:'미정', date:'', pub:'', range:'', variation:'❌미완료', book:'❌미완료', note:''});
       changed = true;
-    }
+    } else { DB.exams.forEach(e=>{ if(e.name===nm){ if(e.school!==(s.school||'')){e.school=s.school||'';changed=true;} if(e.grade!==(s.grade||'')){e.grade=s.grade||'';changed=true;} } }); }
   });
   if(changed){
     // 토스트 없이 조용히 저장 (렌더 중 호출되므로)
@@ -1940,7 +1939,7 @@ function clSyncToLesson(cid,date,nm){
   })();
   rows.sort((a,b)=>{const na=parseInt(String(a.no||'').replace(/[^0-9]/g,'')),nb=parseInt(String(b.no||'').replace(/[^0-9]/g,''));const va=isNaN(na)?9999:na,vb=isNaN(nb)?9999:nb;if(va!==vb)return va-vb;return String(a.date||'').localeCompare(String(b.date||''));});
 }
-function clSet(cid,date,nm,field,val){ clRec(cid,date,nm)[field]=val; clSyncToLesson(cid,date,nm); clSave(); }
+function clSet(cid,date,nm,field,val){ clRec(cid,date,nm)[field]=val; clSyncToLesson(cid,date,nm); if(typeof attSyncFromLessons==='function')attSyncFromLessons(nm); clSave(); }
 function clChip(el,cid,date,nm,field,val){
   const r=clRec(cid,date,nm);
   r[field]=(r[field]===val)?'':val;
@@ -2560,15 +2559,26 @@ function drawChart(nm,tab,canvasId,extCtx,W0,H0){
 
 /* ═══════════════ ATTENDANCE ═══════════════ */
 function getAttDates(nm){
-  // 학생의 수업진도에서 날짜 배열 추출 (최대 8회)
+  // 학생의 수업진도에서 날짜 배열 추출 (회차 번호 기준, 최대 8회)
   const ld=DB.lessons[nm];
-  if(!ld?.rows?.length)return Array(8).fill('');
   const dates=Array(8).fill('');
-  ld.rows.slice(0,8).forEach((r,i)=>{ dates[i]=r.date||''; });
+  if(ld&&ld.rows) ld.rows.forEach(r=>{ const sn=parseInt(String(r.no||'').replace(/[^0-9]/g,'')); if(sn>=1&&sn<=8&&r.date) dates[sn-1]=r.date; });
   return dates;
+}
+// 수업진도/개별맞춤의 회차·날짜 → 출석부 자동 반영 (회차 기준)
+function attSyncFromLessons(nm){
+  const a=(DB.attendance||[]).find(x=>x.name===nm); if(!a) return false;
+  const ld=DB.lessons&&DB.lessons[nm]; if(!ld||!ld.rows) return false;
+  let ch=false;
+  ld.rows.forEach(r=>{ const sn=parseInt(String(r.no||'').replace(/[^0-9]/g,'')); if(isNaN(sn)||sn<1||sn>8) return; if(r.date){ const v=String(r.date).length>=10?String(r.date).slice(5):String(r.date); if(a.s[sn-1]!==v){ a.s[sn-1]=v; ch=true; } } });
+  return ch;
 }
 function renderAttend(){
   ensureStudentRecords();
+  // 학생관리에 없는 학생은 출석부에서 제거 (학생관리가 기준)
+  if(Array.isArray(DB.students)) DB.attendance=(DB.attendance||[]).filter(a=>DB.students.some(s=>s.name===a.name));
+  // 개별맞춤/수업진도의 회차·날짜 → 출석부 자동 반영
+  DB.attendance.forEach(a=>attSyncFromLessons(a.name));
   // 전체 학생 중 수업진도가 있는 학생의 날짜를 헤더에 통합 표시
   // 헤더: 각 회차의 최대 날짜 모음 (대표날짜: 첫 번째 학생 기준으로 하거나 빈 칸)
   const allDates = Array(8).fill('');
@@ -2635,11 +2645,7 @@ function saveAtt(){
 }
 function delAtt(id){if(!confirm('삭제?'))return;DB.attendance=DB.attendance.filter(a=>a.id!==id);save();renderAttend();}
 function syncAttendance(nm,date){
-  const a=DB.attendance.find(x=>x.name===nm);if(!a)return;
-  const ld=DB.lessons[nm];if(!ld?.rows?.length)return;
-  const rowIdx=ld.rows.findIndex(r=>r.date===date);
-  if(rowIdx>=0&&rowIdx<8){a.s[rowIdx]=(date&&date.length>=10)?date.slice(5):date;save();}
-  // 출석부 페이지가 열려 있으면 헤더 날짜 갱신
+  if(attSyncFromLessons(nm)) save();
   if(document.getElementById('page-attendance')?.classList.contains('on'))renderAttend();
 }
 
