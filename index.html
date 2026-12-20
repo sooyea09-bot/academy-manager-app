@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v45 -->
+<!-- build: v46 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1665,6 +1665,16 @@ function ensureStudentRecords(){
   DB.lessons = DB.lessons || {};
   DB.exams = DB.exams || [];
   let changed = false;
+  // 학생관리에 없는 학생(퇴원 등)은 모든 영역에서 제거 — 학생관리가 기준
+  if(DB.students.length>0){
+    const _names=DB.students.map(x=>x&&x.name).filter(Boolean);
+    const _has=n=>_names.includes(n);
+    const _be=DB.exams.length, _ba=DB.attendance.length;
+    DB.exams=DB.exams.filter(e=>_has(e.name));
+    DB.attendance=DB.attendance.filter(a=>_has(a.name));
+    [DB.scMid,DB.scHigh,DB.lessons].forEach(store=>{ Object.keys(store).forEach(n=>{ if(!_has(n)) delete store[n]; }); });
+    if(DB.exams.length!==_be||DB.attendance.length!==_ba) changed=true;
+  }
   DB.students.forEach(s=>{
     const nm = s && s.name; if(!nm) return;
     const isHigh = s.stype === 'high';
