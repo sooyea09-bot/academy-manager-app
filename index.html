@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v46 -->
+<!-- build: v49 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -460,7 +460,20 @@ tr:hover .ta{opacity:1}
 }
 .sb-logout-btn:hover{background:#fff0f0;color:#E03E3E;border-color:#E03E3E;}
 
-.cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:14px}
+.ph-wrap{display:flex;flex-direction:column;gap:9px}
+.ph-row{display:flex;align-items:center;gap:6px}
+.ph-prev{background:#FFF8E8;border:1px solid #F0E0B8;border-radius:8px;padding:9px 10px;font-size:12px;color:#8A5B14;display:flex;flex-direction:column;gap:6px}
+.ph-book{border:1px solid var(--bd);border-radius:8px;padding:8px;margin-bottom:6px;background:var(--bg2)}
+.ph-grid{display:grid;grid-template-columns:minmax(0,1fr) auto 50px 20px;gap:5px;align-items:center;margin-top:5px}
+.ph-head{font-size:9.5px;color:var(--ink3);grid-template-columns:minmax(0,1fr) 88px 50px 20px;text-align:center}
+.ph-wrap .fi{padding:5px 7px}
+.ph-lv{display:flex;gap:2px;width:88px}
+.ph-chip{padding:3px 8px;white-space:nowrap}
+.ph-lv .ph-chip{flex:1;padding:3px 0;text-align:center}
+.ph-x{border:none;background:none;color:#bbb;cursor:pointer;font-size:12px;padding:2px}
+.ph-x:hover{color:var(--red)}
+.ph-add{border:none;background:none;color:var(--blue);font-size:11px;font-weight:700;cursor:pointer;padding:5px 2px 0}
 .cl-card{background:#fff;border:1.5px solid #f0f0f0;border-radius:14px;box-shadow:0 1px 6px rgba(0,0,0,.04);padding:14px;display:flex;flex-direction:column;gap:9px}
 .cl-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.08)}
 .cl-chip{display:inline-block;padding:4px 11px;border-radius:20px;border:1.5px solid #e0e0e0;font-size:11px;font-weight:700;color:#999;cursor:pointer;background:#fff;user-select:none;transition:all .12s}
@@ -1860,6 +1873,157 @@ function clRenderBoard(cls){
   if(!mem.length){ document.getElementById('clBoard').innerHTML='<div class="card"><div class="cb" style="text-align:center;color:#999;font-size:12px;padding:30px">배정된 학생이 없습니다. 우측 상단 <b>⚙️ 반 설정</b>에서 학생을 추가하세요.</div></div>'; return; }
   document.getElementById('clBoard').innerHTML='<div class="cl-grid">'+mem.map(nm=>clCard(cls,nm)).join('')+'</div>';
 }
+/* === 개별맞춤: 교재별 진도 / 숙제 / 지난 숙제 체크 ===
+   r.books=[{name,items:[{page,lv,wrong}]}], r.hws=[{id,book,t}], r.hwChk={숙제id:'완료'|'미완료'}, r.hwXm=직접 적은 미완료
+   화면 칸 내용은 항상 r.prog / r.hw / r.hwX 글자로도 정리되어 카톡·수업 진도·통합에 그대로 연동된다.
+   *_Src 는 마지막으로 정리한 글자. 다른 화면에서 글자를 고치면 달라지므로 그때 칸을 다시 만든다. */
+const phS=v=>String(v==null?'':v).trim();
+const phId=()=>'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const phNoNum=s=>phS(s).replace(/^\d+[.)]\s*/,'');
+const phBlank=()=>({page:'',lv:'',wrong:''});
+function phDet(it){
+  const a=[]; if(it.lv) a.push('이해도 '+it.lv); if(phS(it.wrong)!=='') a.push('틀린 '+phS(it.wrong).replace(/개$/,'')+'개');
+  return (phS(it.page)+(a.length?' ('+a.join(' / ')+')':'')).trim();
+}
+function phProgText(books){
+  const L=[]; let n=0;
+  books.forEach(b=>{
+    const name=phS(b.name), ds=b.items.map(phDet).filter(Boolean);
+    if(name&&ds.length>1){ L.push(++n+'. '+name); ds.forEach(d=>L.push(' - '+d)); }
+    else if(name) L.push(++n+'. '+name+(ds.length?': '+ds[0]:''));
+    else ds.forEach(d=>L.push(++n+'. '+d));
+  });
+  return L.join('\n');
+}
+const phHwLine=h=>[phS(h.book),phS(h.t)].filter(Boolean).join(': ');
+function phHwText(hws){ return hws.map(phHwLine).filter(Boolean).map((x,i)=>(i+1)+'. '+x).join('\n'); }
+function phSplit(s){ const i=s.indexOf(': '); return i>0?[s.slice(0,i).trim(),s.slice(i+2).trim()]:['',s]; }
+function phParseDet(s){
+  const m=s.match(/^(.*?)\s*\((?:이해도 ([상중하]))?(?: \/ )?(?:틀린 ([^()]*?)개)?\)$/);
+  return (m&&(m[2]||m[3]!=null))?{page:m[1],lv:m[2]||'',wrong:m[3]||''}:{page:s,lv:'',wrong:''};
+}
+function phParseProg(txt){
+  const out=[];
+  String(txt||'').split('\n').map(phS).filter(Boolean).forEach(line=>{
+    const last=out[out.length-1];
+    if(/^- /.test(line)&&last){
+      const d=phParseDet(line.slice(2).trim());
+      if(!last.name&&last.items.length===1){ last.name=last.items[0].page; last.items=[d]; } else last.items.push(d);
+    }else{ const p=phSplit(phNoNum(line)); out.push({name:p[0],items:[phParseDet(p[1])]}); }
+  });
+  return out;
+}
+function phParseHw(txt,old){
+  const pool=(old||[]).slice();
+  return String(txt||'').split('\n').map(phNoNum).filter(Boolean).map(line=>{
+    const i=pool.findIndex(h=>phHwLine(h)===line); if(i>=0) return pool.splice(i,1)[0];
+    const p=phSplit(line); return {id:phId(),book:p[0],t:p[1]};
+  });
+}
+function phNorm(r){
+  if(!Array.isArray(r.books)||(r.progSrc!=null&&r.progSrc!==(r.prog||''))) r.books=phParseProg(r.prog);
+  r.books.forEach(b=>{ if(!Array.isArray(b.items)){ b.items=[{page:b.prog||'',lv:b.level||'',wrong:b.wrong==null?'':b.wrong}]; delete b.prog; delete b.level; delete b.wrong; } });
+  r.progSrc=r.prog||'';
+  if(!Array.isArray(r.hws)||(r.hwSrc!=null&&r.hwSrc!==(r.hw||''))) r.hws=phParseHw(r.hw,r.hws);
+  r.hws.forEach(h=>{ if(!h.id) h.id=phId(); if(h.book==null) h.book=''; });
+  r.hwSrc=r.hw||'';
+  if(!r.hwChk||typeof r.hwChk!=='object') r.hwChk={};
+  return r;
+}
+// 지난 숙제: 이 날짜 이전에 숙제를 낸 가장 최근 수업 (결석 등으로 숙제가 없던 날은 건너뜀, 반을 옮겨도 이어짐)
+function phPrevHw(nm,date){
+  let best=null;
+  for(const cid in (DB.classLog||{})) for(const d in (DB.classLog[cid]||{})){
+    if(d>=date||(best&&d<=best.date)) continue;
+    const r=DB.classLog[cid][d]&&DB.classLog[cid][d][nm]; if(r&&phS(r.hw)) best={date:d,rec:r};
+  }
+  if(!best) return null;
+  const items=phNorm(best.rec).hws.filter(phHwLine);
+  return items.length?{date:best.date,sess:phS(best.rec.sess).replace(/\s*회차?$/,''),items}:null;
+}
+function phChk(r,h){ const o=(r.prevHwChk||{})[phHwLine(h)]; return r.hwChk[h.id]!=null?r.hwChk[h.id]:(o==='해옴'?'완료':o==='안해옴'?'미완료':''); }
+function phRec(cid,date,nm){
+  const r=phNorm(clRec(cid,date,nm));
+  if(r.hwXm==null||(r.hwXSrc!=null&&r.hwXSrc!==(r.hwX||''))){
+    const p=phPrevHw(nm,date), un=p?p.items.filter(h=>phChk(r,h)==='미완료').map(phHwLine):[];
+    r.hwXm=String(r.hwX||'').split('\n').filter(x=>phS(x)&&!un.includes(phNoNum(x))).join('\n');
+  }
+  r.hwXSrc=r.hwX||'';
+  return r;
+}
+function phCommit(cid,date,nm,rerender){
+  const r=clRec(cid,date,nm), was={prog:r.prog,hw:r.hw,hwX:r.hwX};
+  r.prog=r.progSrc=phProgText(r.books);
+  r.hw=r.hwSrc=phHwText(r.hws);
+  const p=phPrevHw(nm,date), un=p?p.items.filter(h=>phChk(r,h)==='미완료').map(phHwLine):[];
+  r.hwX=r.hwXSrc=un.map((x,i)=>(i+1)+'. '+x).concat(phS(r.hwXm)?[r.hwXm]:[]).join('\n');
+  clSyncToLesson(cid,date,nm);
+  // 칸을 비우거나 체크를 되돌리면 수업 진도 쪽에 남은 예전 글자도 비운다
+  const rows=(DB.lessons&&DB.lessons[nm]&&DB.lessons[nm].rows)||[], row=rows.find(x=>x._clKey==='D'+cid+'#'+date);
+  if(row) [['prog','content'],['hw','hwA'],['hwX','hw']].forEach(k=>{ if(phS(was[k[0]])&&!phS(r[k[0]])) row[k[1]]=''; });
+  if(typeof attSyncFromLessons==='function') attSyncFromLessons(nm);
+  clSave(); clRefreshHead();
+  if(rerender) document.querySelectorAll('[data-ph]').forEach(el=>{ if(el.dataset.ph===nm) el.innerHTML=phSection(cid,date,nm); });
+}
+function phAct(cid,date,nm,act,i,j,val){
+  const r=phRec(cid,date,nm), b=r.books[i];
+  let re=true;
+  if(act==='bookAdd') r.books.push({name:'',items:[phBlank()]});
+  else if(act==='bookDel'){ if((phS(b.name)||b.items.some(phDet))&&!confirm((phS(b.name)||'이 교재')+' 칸을 삭제할까요?')) return; r.books.splice(i,1); }
+  else if(act==='bookName'){ b.name=val; re=false; }
+  else if(act==='itAdd') b.items.push(phBlank());
+  else if(act==='itDel'){ b.items.splice(j,1); if(!b.items.length) b.items.push(phBlank()); }
+  else if(act==='page'||act==='wrong'){ b.items[j][act]=val; re=false; }
+  else if(act==='lv') b.items[j].lv=b.items[j].lv===val?'':val;
+  else if(act==='bookLoad') r.books=phPrevBooks(nm,date).map(name=>({name,items:[phBlank()]}));
+  else if(act==='hwAdd') r.hws.push({id:phId(),book:'',t:''});
+  else if(act==='hwDel') r.hws.splice(i,1);
+  else if(act==='hwBook'){ r.hws[i].book=val; re=false; }
+  else if(act==='hwT'){ r.hws[i].t=val; re=false; }
+  else if(act==='hwXm'){ r.hwXm=val; re=false; }
+  else if(act==='chk'||act==='chkAll'){
+    const p=phPrevHw(nm,date); if(!p) return;
+    if(act==='chkAll') p.items.forEach(h=>{ r.hwChk[h.id]='완료'; });
+    else { const h=p.items[i]; r.hwChk[h.id]=phChk(r,h)===val?'':val; }
+  }
+  phCommit(cid,date,nm,re);
+}
+function phPrevBooks(nm,date){
+  let bd='',names=[];
+  for(const cid in (DB.classLog||{})) for(const d in (DB.classLog[cid]||{})){
+    if(d>=date||d<=bd) continue;
+    const r=DB.classLog[cid][d]&&DB.classLog[cid][d][nm]; if(!r||!phS(r.prog)) continue;
+    const ns=[...new Set(phNorm(r).books.map(b=>phS(b.name)).filter(Boolean))]; if(ns.length){ bd=d; names=ns; }
+  }
+  return names;
+}
+function phSection(cid,date,nm){
+  const r=phRec(cid,date,nm), en=clEsc(nm), prev=phPrevHw(nm,date), pb=r.books.length?[]:phPrevBooks(nm,date);
+  const act=(a,i,j,v)=>`phAct(${cid},'${date}','${en}','${a}',${i||0},${j||0},${v||"''"})`;
+  const col={상:'#1A6B3C',중:'#C48A22',하:'#E03E3E',완료:'#1A6B3C',미완료:'#E03E3E'};
+  const chip=(on,label,v,js)=>`<span class="cl-chip ph-chip ${on?'chip-on':''}" style="${on?'--on:'+col[v]:''}" onclick="${js}">${label}</span>`;
+  const list='phb'+cid+'_'+Math.max(0,DB.students.findIndex(s=>s.name===nm));
+  const names=[...new Set(r.books.map(b=>phS(b.name)).concat(phPrevBooks(nm,date)).filter(Boolean))];
+  let h=`<datalist id="${list}">${names.map(n=>`<option value="${clEsc(n)}"></option>`).join('')}</datalist>`;
+  if(prev){
+    const done=prev.items.filter(x=>phChk(r,x)==='완료').length;
+    h+=`<div class="ph-prev"><div class="ph-row"><b style="flex:1">📋 지난 숙제 ${prev.sess?`(${clEsc(prev.sess)}회차)`:''} <span style="font-weight:500">${prev.date} · 해옴 ${done}/${prev.items.length}</span></b><button class="btn b-ghost b-xs" onclick="${act('chkAll')}">모두 해옴</button></div>
+      ${prev.items.map((x,i)=>{ const st=phChk(r,x); return `<div class="ph-row"><div style="flex:1;min-width:0;overflow-wrap:anywhere;color:${st?col[st]:'var(--ink)'}">${x.book?`<b>${clEsc(x.book)}</b> `:''}${clEsc(x.t)}</div>${chip(st==='완료','해옴','완료',act('chk',i,0,"'완료'"))}${chip(st==='미완료','안 해옴','미완료',act('chk',i,0,"'미완료'"))}</div>`; }).join('')}</div>`;
+  }
+  h+=`<div><div class="cl-lbl">지난 숙제 메모 <span style="color:#E03E3E;font-weight:600">(${prev?'일부만 해온 것 등 직접 입력':'안 해온 숙제 직접 입력'})</span></div><textarea class="fta" style="min-height:30px" placeholder="없으면 비워두기" oninput="${act('hwXm',0,0,'this.value')}">${clEsc(r.hwXm)}</textarea></div>`;
+  h+=`<div><div class="cl-lbl">📚 교재별 진도</div>
+    ${r.books.map((b,i)=>`<div class="ph-book">
+      <div class="ph-row"><input class="fi" list="${list}" style="flex:1;min-width:0;font-weight:700" placeholder="교재명" value="${clEsc(b.name)}" oninput="${act('bookName',i,0,'this.value')}"><button class="btn b-red b-xs" title="교재 칸 삭제" onclick="${act('bookDel',i)}">✕</button></div>
+      <div class="ph-grid ph-head"><span>진도 페이지</span><span>이해도</span><span>틀린 수</span><span></span></div>
+      ${b.items.map((it,j)=>`<div class="ph-grid"><input class="fi" placeholder="p.40-52" value="${clEsc(it.page)}" oninput="${act('page',i,j,'this.value')}"><span class="ph-lv">${['상','중','하'].map(v=>chip(it.lv===v,v,v,act('lv',i,j,`'${v}'`))).join('')}</span><input class="fi" inputmode="numeric" style="text-align:center" placeholder="개" value="${clEsc(it.wrong)}" oninput="${act('wrong',i,j,'this.value')}"><button class="ph-x" title="이 줄 삭제" onclick="${act('itDel',i,j)}">✕</button></div>`).join('')}
+      <button class="ph-add" onclick="${act('itAdd',i)}">＋ 진도 줄 추가</button>
+    </div>`).join('')}
+    <div class="ph-row"><button class="btn b-ghost b-sm" style="flex:1" onclick="${act('bookAdd')}">＋ 교재 추가</button>${pb.length?`<button class="btn b-ghost b-sm" style="flex:1" title="${clEsc(pb.join(', '))}" onclick="${act('bookLoad')}">↺ 지난 교재 불러오기</button>`:''}</div></div>`;
+  h+=`<div><div class="cl-lbl">✏️ 오늘 낸 숙제 <span style="color:#3D6FFF;font-weight:600">(다음 수업에 자동으로 표시)</span></div>
+    ${r.hws.map((x,i)=>`<div class="ph-row" style="margin-bottom:5px"><input class="fi" list="${list}" style="flex:2;min-width:0" placeholder="교재명" value="${clEsc(x.book)}" oninput="${act('hwBook',i,0,'this.value')}"><input class="fi" style="flex:3;min-width:0" placeholder="숙제 범위 (p.53-58)" value="${clEsc(x.t)}" oninput="${act('hwT',i,0,'this.value')}"><button class="ph-x" title="숙제 칸 삭제" onclick="${act('hwDel',i)}">✕</button></div>`).join('')}
+    <button class="btn b-ghost b-sm" style="width:100%" onclick="${act('hwAdd')}">＋ 숙제 추가</button></div>`;
+  return h;
+}
 function clCard(cls,nm){
   const st=DB.students.find(s=>s.name===nm)||{};
   const r=clRec(cls.id,curClassDate,nm);
@@ -1877,16 +2041,14 @@ function clCard(cls,nm){
         <button class="btn b-red b-xs" title="이 반에서 빼기" onclick="clRemoveFromClass(${cid},'${en}')">✕</button>
       </div>
     </div>
-    ${prev?`<div class="cl-prev">📌 직전 회차${prev.sn?` (${prev.sn}회차)`:''} · ${prev.date}${prev.prog?`<br>▫️ 진도: ${clEsc(String(prev.prog).replace(/\n/g,' '))}`:''}${prev.hw?`<br>▫️ 숙제: ${clEsc(String(prev.hw).replace(/\n/g,' '))}`:''}</div>`:''}
+    ${prev?`<div class="cl-prev">📌 직전 회차${prev.sn?` (${prev.sn}회차)`:''} · ${prev.date}${prev.prog?`<br>▫️ 진도: ${clEsc(String(prev.prog).replace(/\n/g,' '))}`:''}</div>`:''}
     <div style="display:flex;gap:8px">
       <div style="width:72px"><div class="cl-lbl">회차</div><select class="fsel" style="width:100%;padding:5px 3px" onchange="clSet(${cid},'${d}','${en}','sess',this.value)">${['','1','2','3','4','5','6','7','8'].map(v=>`<option value="${v}" ${String(r.sess||'')===v?'selected':''}>${v===''?'회차':v+'회'}</option>`).join('')}</select></div>
       <div style="width:74px"><div class="cl-lbl">수업시간</div><input class="fi" style="text-align:center;padding:6px 4px" placeholder="2" value="${clEsc(r.dur)}" oninput="clSet(${cid},'${d}','${en}','dur',this.value)"></div>
       <div style="flex:1"><div class="cl-lbl">출석</div><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">${chip('attend','출석','출석','#1A6B3C')}${chip('attend','지각','지각','#C48A22')}${chip('attend','결석','결석','#E03E3E')}<span style="display:inline-flex;align-items:center;gap:3px;margin-left:2px"><input class="fi" style="width:44px;text-align:center;padding:4px 3px" placeholder="분" value="${clEsc(r.lateMin)}" oninput="clSet(${cid},'${d}','${en}','lateMin',this.value)"><span style="font-size:10px;color:#999">분 지각</span></span></div></div>
     </div>
-    <div><div class="cl-lbl">오늘 나갈 예상 진도 <span style="color:#3D6FFF;font-weight:600">(미리 작성 → 카톡)</span></div><textarea class="fta" style="min-height:46px" placeholder="오늘 수업에서 나갈 진도 미리 적기 (예: Ch.3 단어+본문, 수동태)" oninput="clSet(${cid},'${d}','${en}','prog',this.value)">${clEsc(r.prog)}</textarea></div>
-    <div><div class="cl-lbl">숙제</div><textarea class="fta" style="min-height:38px" placeholder="다음 시간까지 해올 숙제" oninput="clSet(${cid},'${d}','${en}','hw',this.value)">${clEsc(r.hw)}</textarea>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span class="cl-lbl" style="margin:0">숙제상태</span><select class="fsel" style="width:96px;padding:5px 8px;font-size:11px" onchange="clSet(${cid},'${d}','${en}','hwpct',this.value)">${['','100','90','80','70','60','50','40','30','20','10','0'].map(v=>`<option value="${v}" ${String(r.hwpct||'')===v?'selected':''}>${v===''?'선택':v+'%'}</option>`).join('')}</select></div></div>
-    <div><div class="cl-lbl">오늘 숙제 미완료 <span style="color:#E03E3E;font-weight:600">(안 해온 것)</span></div><textarea class="fta" style="min-height:32px" placeholder="안 해온 숙제 (없으면 비워두기)" oninput="clSet(${cid},'${d}','${en}','hwX',this.value)">${clEsc(r.hwX)}</textarea></div>
+    <div data-ph="${en}" class="ph-wrap">${phSection(cid,d,nm)}</div>
+    <div style="display:flex;align-items:center;gap:8px;"><span class="cl-lbl" style="margin:0">숙제상태</span><select class="fsel" style="width:96px;padding:5px 8px;font-size:11px" onchange="clSet(${cid},'${d}','${en}','hwpct',this.value)">${['','100','90','80','70','60','50','40','30','20','10','0'].map(v=>`<option value="${v}" ${String(r.hwpct||'')===v?'selected':''}>${v===''?'선택':v+'%'}</option>`).join('')}</select></div>
     <div><div class="cl-lbl">TEST 틀린 개수</div><div style="display:flex;gap:6px">
       <div style="flex:1"><input class="fi" style="text-align:center;padding:5px 3px" placeholder="단어" value="${clEsc(r.tWord)}" oninput="clSet(${cid},'${d}','${en}','tWord',this.value)"></div>
       <div style="flex:1"><input class="fi" style="text-align:center;padding:5px 3px" placeholder="백지" value="${clEsc(r.tBaek)}" oninput="clSet(${cid},'${d}','${en}','tBaek',this.value)"></div>
@@ -2053,7 +2215,7 @@ function clBulkKakao(){
 function clCommonInput(){
   const cls=DB.classes.find(c=>c.id===curClassId); if(!cls) return;
   openMod('✏️ 공통 진도·숙제 일괄 입력',
-    `<div style="font-size:11px;color:#888;margin-bottom:10px">반 전체 학생에게 같은 내용을 한번에 입력합니다. 비워둔 칸은 기존 내용을 덮어쓰지 않아요.</div>
+    `<div style="font-size:11px;color:#888;margin-bottom:10px">반 전체 학생에게 같은 내용을 한번에 입력합니다. 비워둔 칸은 기존 내용을 덮어쓰지 않아요.<br><b>교재명: 페이지</b> 형식으로 한 줄에 하나씩 적으면 교재별 칸으로 나뉘어요.</div>
      <div class="ff" style="margin-bottom:10px"><div class="fl">오늘 진도</div><textarea class="fta" id="ciProg" style="min-height:46px"></textarea></div>
      <div class="ff"><div class="fl">숙제</div><textarea class="fta" id="ciHw" style="min-height:38px"></textarea></div>`,
     `<button class="btn b-ghost" onclick="closeMod()">취소</button><button class="btn b-blue" onclick="clCommonApply()">전체 적용</button>`);
@@ -2410,6 +2572,7 @@ function openStudentDetail(id){
       <div style="color:var(--ink3);font-weight:700;margin-bottom:6px">📝 메모 / 상세 내용</div>
       <div style="white-space:pre-wrap;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:14px;min-height:90px">${s.memo||'(메모 내용이 없습니다)'}</div>
     </div>
+    ${_studentFilesPanel(s)}
   </div>`;
   openMod('학생 상세',body,`<button class="btn b-blue" onclick="editStu(${s.id})">수정</button><button class="btn b-ink" onclick="closeMod()">닫기</button>`);
 }
@@ -3782,6 +3945,47 @@ function _filesPanel(c){
     </div>
     ${items}
   </div>`;
+}
+
+/* === 학생 자료 (링크 + 첨부파일) === */
+function pickStudentFiles(id){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*,application/pdf'; inp.multiple=true;
+  inp.onchange=async e=>{
+    const s=DB.students.find(x=>x.id===id); if(!s)return; if(!s.files)s.files=[];
+    const MAX=3*1024*1024, MAX_COUNT=10; let added=0, skipped=[];
+    for(const f of e.target.files){
+      if(s.files.length>=MAX_COUNT){skipped.push(f.name+'(개수초과)');break;}
+      if(f.size>MAX){skipped.push(f.name+'(3MB초과)');continue;}
+      try{ const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f);}); s.files.push({name:f.name,type:f.type||'application/octet-stream',size:f.size,data:data,addedAt:new Date().toISOString()}); added++; }catch(err){skipped.push(f.name+'(읽기실패)');}
+    }
+    save(); if(added)toast('✅ '+added+'개 첨부됨'); if(skipped.length)toast('⚠️ 건너뜀: '+skipped.join(', ')); openStudentDetail(id);
+  };
+  inp.click();
+}
+function viewStudentFile(id,idx){
+  const s=DB.students.find(x=>x.id===id); const f=s&&s.files&&s.files[idx]; if(!f)return;
+  let viewer;
+  if((f.type||'').startsWith('image/')) viewer='<img src="'+f.data+'" alt="" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border:1px solid var(--bd);border-radius:6px">';
+  else if(f.type==='application/pdf') viewer='<iframe src="'+f.data+'" style="width:100%;height:70vh;border:1px solid var(--bd);border-radius:6px" title="PDF"></iframe>';
+  else viewer='<div style="padding:30px;text-align:center;color:var(--ink3)">미리보기를 제공하지 않는 형식입니다. 다운로드하세요.</div>';
+  const meta='<div style="font-size:12px;color:var(--ink3);margin-bottom:8px">'+_fileIcon(f.type)+' '+f.name+' · '+_fmtSize(f.size)+'</div>';
+  openMod(f.name, meta+viewer, '<a class="btn b-ghost" download="'+(f.name||'file').replace(/["<>]/g,'')+'" href="'+f.data+'">📥 다운로드</a><button class="btn b-ink" onclick="openStudentDetail('+id+')">← 뒤로</button>');
+}
+function deleteStudentFile(id,idx){ if(!confirm('이 첨부파일을 삭제하시겠습니까?'))return; const s=DB.students.find(x=>x.id===id); if(!s||!s.files)return; s.files.splice(idx,1); save(); toast('🗑 삭제됨'); openStudentDetail(id); }
+function addStudentLink(id){
+  const s=DB.students.find(x=>x.id===id); if(!s)return;
+  let url=prompt('자료 링크(URL)를 붙여넣으세요 (예: 구글 드라이브 공유 링크)'); if(!url)return; url=url.trim();
+  if(!/^https?:\/\//i.test(url)){ if(/^[\w.-]+\.\w/.test(url)) url='https://'+url; else { toast('올바른 링크(주소)가 아니에요'); return; } }
+  let name=prompt('자료 이름 (비우면 링크 주소로 표시)','')||''; name=name.trim();
+  if(!s.links)s.links=[]; s.links.push({name:name,url:url,addedAt:new Date().toISOString()}); save(); toast('🔗 링크 추가됨'); openStudentDetail(id);
+}
+function deleteStudentLink(id,idx){ const s=DB.students.find(x=>x.id===id); if(!s||!s.links)return; s.links.splice(idx,1); save(); toast('🗑 삭제됨'); openStudentDetail(id); }
+function _studentFilesPanel(s){
+  const links=s.links||[]; const files=s.files||[];
+  const linkItems=links.length?links.map((l,i)=>'<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg2);margin-bottom:6px"><div style="font-size:18px">🔗</div><a href="'+l.url+'" target="_blank" rel="noopener" style="flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+(l.url||'').replace(/"/g,'&quot;')+'">'+((l.name||l.url)||'').replace(/</g,'&lt;')+'</a><button class="btn b-red b-xs" onclick="deleteStudentLink('+s.id+','+i+')">✕</button></div>').join(''):'';
+  const fileItems=files.length?files.map((f,i)=>'<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg2);margin-bottom:6px"><div style="font-size:20px">'+_fileIcon(f.type)+'</div><div style="flex:1;min-width:0;cursor:pointer" onclick="viewStudentFile('+s.id+','+i+')"><div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(f.name||'파일').replace(/</g,'&lt;')+'</div><div style="font-size:10px;color:var(--ink3)">'+_fmtSize(f.size)+'</div></div><button class="btn b-ghost b-xs" onclick="viewStudentFile('+s.id+','+i+')">보기</button><button class="btn b-red b-xs" onclick="deleteStudentFile('+s.id+','+i+')">✕</button></div>').join(''):'';
+  const empty=(!links.length&&!files.length)?'<div style="padding:14px;text-align:center;color:var(--ink3);font-size:12px;border:1px dashed var(--bd);border-radius:8px">첨부된 자료 없음</div>':'';
+  return '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bd)"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="color:var(--ink3);font-weight:700;flex:1">📎 학생 자료 <span style="font-size:11px;color:var(--ink4);font-weight:500">(링크 또는 이미지·PDF 1개당 최대 3MB)</span></div><button class="btn b-ghost b-sm" onclick="addStudentLink('+s.id+')">🔗 링크</button><button class="btn b-blue b-sm" onclick="pickStudentFiles('+s.id+')">＋ 파일</button></div>'+linkItems+fileItems+empty+'</div>';
 }
 
 function openConsultDetail(id){
