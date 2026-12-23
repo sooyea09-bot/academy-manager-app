@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v49 -->
+<!-- build: v50 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -2063,10 +2063,33 @@ function clCard(cls,nm){
     <div><div class="cl-lbl">특이사항 · 전달사항 <span style="color:#3D6FFF;font-weight:600">(카톡에 전달)</span></div><textarea class="fta" style="min-height:40px" placeholder="학부모께 전달할 내용 (여러 줄 가능)" oninput="clSet(${cid},'${d}','${en}','memo',this.value)">${clEsc(r.memo)}</textarea></div>
   </div>`;
 }
+// 지난 숙제 체크 결과 "해온 수/전체" (체크한 적 없으면 '')
+function phHwDone(date,nm,r){
+  if(!Object.values(r.hwChk||{}).some(Boolean)&&!Object.values(r.prevHwChk||{}).some(Boolean)) return '';
+  const p=phPrevHw(nm,date); if(!p) return '';
+  const o={hwChk:r.hwChk||{},prevHwChk:r.prevHwChk}, st=p.items.map(h=>phChk(o,h));
+  return st.some(Boolean)?st.filter(x=>x==='완료').length+'/'+st.length:'';
+}
+// 통합 표에서 회차 아래 한 줄로 보여줄 나머지 항목
+function clXText(r){
+  const x=r&&r.clX; if(!x) return '';
+  const a=[]; if(x.attend) a.push('출결: '+x.attend); if(x.dur) a.push('수업시간: '+String(x.dur).replace(/\s*시간$/,'')+'시간');
+  if(x.hwDone) a.push('지난 숙제 해옴: '+x.hwDone); if(x.jong) a.push('종합시험: '+x.jong+'개 틀림');
+  return a.join('  ·  ')+(x.memo?(a.length?'\n':'')+'📢 전달사항: '+x.memo:'');
+}
+// 개별맞춤에서 값을 지우면 수업 진도·통합에 남은 값도 지운다
+function clClearLesson(cid,date,nm,field){
+  const r=clRec(cid,date,nm), rows=(DB.lessons&&DB.lessons[nm]&&DB.lessons[nm].rows)||[], row=rows.find(x=>x._clKey==='D'+cid+'#'+date); if(!row) return;
+  const high=/고/.test((DB.students.find(s=>s.name===nm)||{}).grade||'')||(DB.students.find(s=>s.name===nm)||{}).stype==='high';
+  if((field==='attend'||field==='lateMin')&&(r.attend!=='지각'||phS(r.lateMin)==='')) row.late='';
+  if(phS(r[field])!=='') return;
+  const k={sess:'no',hwpct:'rate',att:'att',tWord:'word',tBaek:'baek',tJong:high?'':'dan',mock:high?'dan':''}[field];
+  if(k) row[k]=(k==='no'||k==='rate')?'':null;
+}
 function clSyncToLesson(cid,date,nm){
   const r=DB.classLog&&DB.classLog[cid]&&DB.classLog[cid][date]&&DB.classLog[cid][date][nm];
   if(!r) return;
-  const has=['prog','hw','hwX','tWord','tBaek','tJong','mock','att','attend','sess','hwpct'].some(k=>r[k]!=null&&r[k]!=='');
+  const has=['prog','hw','hwX','tWord','tBaek','tJong','mock','att','attend','sess','hwpct','memo','dur','lateMin','exN1','exW1','exN2','exW2'].some(k=>r[k]!=null&&r[k]!=='')||phHwDone(date,nm,r)!=='';
   DB.lessons=DB.lessons||{};
   const snRaw=String(r.sess||'').replace(/\s*회차?\s*$/,'').trim();
   const key='D'+cid+'#'+date;
@@ -2093,7 +2116,8 @@ function clSyncToLesson(cid,date,nm){
   { const dn=high?num(r.mock):num(r.tJong); if(dn!=null) data.dan=dn; }
   { const at=attMap[r.att]||r.att; if(at) data.att=at; }
   if(r.attend==='지각'){ const lm2=num(r.lateMin); if(lm2!=null) data.late=lm2; }
-  { const ex=[]; const ef=(nm2,v)=>{const n=String(v==null?'':v).trim();const t2=String(nm2||'').trim();if(t2&&n!=='')ex.push(t2+' '+n+'개 틀림');}; ef(r.exN1,r.exW1); ef(r.exN2,r.exW2); data.exTests=ex.join(' · '); }
+  { const ex=[]; const ef=(nm2,v)=>{const n=String(v==null?'':v).trim();const t2=String(nm2||'').trim();if(t2)ex.push(t2+(n!==''?' '+n+'개 틀림':''));}; ef(r.exN1,r.exW1); ef(r.exN2,r.exW2); data.exTests=ex.join(' · '); }
+  data.clX={attend:s2(r.attend),dur:s2(r.dur),jong:high?s2(r.tJong):'',hwDone:phHwDone(date,nm,r),memo:s2(r.memo)};
   let target;
   if(row){ Object.assign(row,data); target=row; }
   else { rows.push(data); target=data; }
@@ -2111,13 +2135,13 @@ function clSyncToLesson(cid,date,nm){
   })();
   rows.sort((a,b)=>{const na=parseInt(String(a.no||'').replace(/[^0-9]/g,'')),nb=parseInt(String(b.no||'').replace(/[^0-9]/g,''));const va=isNaN(na)?9999:na,vb=isNaN(nb)?9999:nb;if(va!==vb)return va-vb;return String(a.date||'').localeCompare(String(b.date||''));});
 }
-function clSet(cid,date,nm,field,val){ clRec(cid,date,nm)[field]=val; clSyncToLesson(cid,date,nm); if(typeof attSyncFromLessons==='function')attSyncFromLessons(nm); clSave(); }
+function clSet(cid,date,nm,field,val){ clRec(cid,date,nm)[field]=val; clSyncToLesson(cid,date,nm); clClearLesson(cid,date,nm,field); if(typeof attSyncFromLessons==='function')attSyncFromLessons(nm); clSave(); }
 function clChip(el,cid,date,nm,field,val){
   const r=clRec(cid,date,nm);
   r[field]=(r[field]===val)?'':val;
   el.parentElement.querySelectorAll('[data-chip]').forEach(c=>{c.classList.remove('chip-on');c.style.removeProperty('--on');});
   if(r[field]===val){ el.classList.add('chip-on'); el.style.setProperty('--on', el.getAttribute('data-color')||'#3D6FFF'); }
-  clSyncToLesson(cid,date,nm); clSave(); clRefreshHead();
+  clSyncToLesson(cid,date,nm); clClearLesson(cid,date,nm,field); clSave(); clRefreshHead();
 }
 /* ── 카톡 문구 ── */
 function clBuildMsg(cls,nm,target){
@@ -3357,7 +3381,7 @@ function _buildUniReportHtml(nm){
         <col style="width:32px">
         <col style="width:54px">
         <col style="width:auto">
-        ${showHw?'<col style="width:auto">':''}
+        ${showHw?'<col style="width:auto"><col style="width:auto">':''}
         <col style="width:42px">
         ${scoreCols.map(()=>'<col style="width:38px">').join('')}
         ${showAtt?'<col style="width:74px">':''}
@@ -3368,7 +3392,7 @@ function _buildUniReportHtml(nm){
           <th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">No.</th>
           <th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">수업일</th>
           <th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">수업 내용</th>
-          ${showHw?'<th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">숙제 미완료</th>':''}
+          ${showHw?'<th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">오늘 숙제</th><th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">숙제 미완료</th>':''}
           <th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">완료도</th>
           ${scoreCols.map(f=>`<th style="border:1px solid #d0d4dc;padding:6px 2px;font-size:9px;font-weight:800;color:#222;line-height:1.3">${_esc(f.label)}<br><span style="color:${f.dir==='up'?'#1a8b3c':'#c93030'};font-size:8px">${f.dir==='up'?'점수':'틀린수'}</span></th>`).join('')}
           ${showAtt?'<th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">수업 태도</th>':''}
@@ -3386,15 +3410,17 @@ function _buildUniReportHtml(nm){
         <td style="border:1px solid #d0d4dc;padding:8px 4px;text-align:center;font-weight:700;font-size:11px;vertical-align:top">${_esc(r.no||(ri+1))}</td>
         <td style="border:1px solid #d0d4dc;padding:8px 4px;text-align:center;color:#555;font-size:10px;vertical-align:top">${_esc((r.date||'').slice(5))}${r.late?`<br><span style="color:#8A5B14;font-size:9px;font-weight:700;white-space:nowrap">🕒 ${String(r.late)==='30'?'30분+':_esc(String(r.late))+'분'} 지각</span>`:''}</td>
         <td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#111;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.content||'—')}${exBadge(r)}</td>
-        ${showHw?`<td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#333;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.hw||'—')}</td>`:''}
+        ${showHw?`<td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#333;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.hwA||'—')}</td><td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#333;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.hw||'—')}</td>`:''}
         <td style="border:1px solid #d0d4dc;padding:8px 4px;text-align:center;font-size:11px;font-weight:700;vertical-align:top">${_esc(r.rate||'—')}</td>
         ${scoreCols.map((f,fi)=>`<td style="border:1px solid #d0d4dc;padding:8px 2px;text-align:center;font-size:11px;vertical-align:top">${_scCell(r[scoreKeys[fi]],f.dir)}</td>`).join('')}
         ${showAtt?`<td style="border:1px solid #d0d4dc;padding:8px 4px;text-align:center;vertical-align:top">${_attCell(r.att)}</td>`:''}
         ${showNote?`<td style="border:1px solid #d0d4dc;padding:8px 4px;font-size:10px;color:#555;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.note||'—')}</td>`:''}
       </tr>`;
+      const xt=clXText(r);
+      if(xt) out+=`<tr style="background:${bg}"><td colspan="${3+(showHw?2:0)+1+scoreCols.length+(showAtt?1:0)+(showNote?1:0)}" style="border:1px solid #d0d4dc;padding:6px 10px;font-size:10.5px;line-height:1.6;color:#333;white-space:pre-wrap;word-break:break-word">${_esc(xt)}</td></tr>`;
     });
   }else{
-    const cols=3+(showHw?1:0)+1+scoreCols.length+(showAtt?1:0)+(showNote?1:0);
+    const cols=3+(showHw?2:0)+1+scoreCols.length+(showAtt?1:0)+(showNote?1:0);
     out+=`<tr><td colspan="${cols}" style="border:1px solid #d0d4dc;padding:18px;text-align:center;color:#888;font-size:11px">수업 기록 없음</td></tr>`;
   }
   out+=`</tbody></table></div>`;
@@ -3674,7 +3700,7 @@ function copyConsult(){
 }
 
 function renderUnifiedInit(){
-  ensureStudentRecords(); if(typeof clCleanupOrphans==='function') clCleanupOrphans();
+  ensureStudentRecords(); if(typeof clCleanupOrphans==='function') clCleanupOrphans(); if(typeof clBackfillLessons==='function') clBackfillLessons();
   const sel=document.getElementById('uniSel');if(!sel)return;
   const all=DB.students.map(s=>s.name);const cur=sel.value;
   sel.innerHTML=all.map(n=>`<option ${n===cur?'selected':''}>${n}</option>`).join('');
@@ -3710,7 +3736,7 @@ function renderUnified(nm){
   if(ld?.rows?.length){
     const scoreKeys=['word','baek','dan','rev','ext1','ext2'];
     html+=ld.rows.map((r,ri)=>{
-      let row=`<div style="font-weight:700;font-family:var(--M);justify-content:center;color:var(--ink);padding:9px 8px 9px 16px;">${r.no}</div>`;
+      let row=`<div style="font-weight:700;font-family:var(--M);justify-content:center;color:var(--ink);padding:9px 8px 9px 16px;">${r.no||'—'}</div>`;
       row+=`<div style="color:var(--ink3);font-size:11px">${r.date?.slice(5)||''}${r.late?' '+lateBadge(r.late):''}</div>`;
       row+=`<div style="line-height:1.5;white-space:pre-wrap;font-size:12px">${r.content||'—'}${exBadge(r)}</div>`;
       if(showHw)row+=`<div style="line-height:1.5;white-space:pre-wrap;font-size:12px">${r.hwA||'—'}</div>`;
@@ -3719,6 +3745,7 @@ function renderUnified(nm){
       scoreCols.forEach((f,fi)=>{const v=r[scoreKeys[fi]];row+=`<div style="justify-content:center">${scV(v,f.dir)}</div>`;});
       if(showAtt)row+=`<div style="justify-content:center">${attB(r.att)}</div>`;
       if(showNote)row+=`<div style="font-size:11px;color:var(--ink3)">${r.note||'—'}</div>`;
+      const xt=clXText(r); if(xt)row+=`<div style="grid-column:1/-1;display:block;white-space:pre-wrap;font-size:11.5px;line-height:1.6;color:var(--ink2);padding:4px 16px 9px">${clEsc(xt)}</div>`;
       return`<div class="lg-row" style="${gs};background:${ri%2?'rgba(245,243,238,.5)':''}">${row}</div>`;
     }).join('');
     html+=`<div style="padding:12px 20px;background:var(--bg2);border-top:1px solid var(--bd);font-size:12px;line-height:2">
