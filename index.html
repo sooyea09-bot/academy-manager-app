@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v50 -->
+<!-- build: v51 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -3699,6 +3699,74 @@ function copyConsult(){
   });
 }
 
+/* === 통합: 1~8회차 수업 기록 모음 (학부모 전달문) ===
+   개별맞춤 기록(classLog)을 날짜순으로 직접 읽으므로 새 8회차가 시작돼도 지난 8회차가 남아 있다.
+   회차를 안 고른 날은 앞 회차 다음 번호로, 결석인 날은 번호 없이 표시. 선생님 기록(tnote)은 넣지 않는다. */
+let _uniCyc=null,_uniCycNm='';
+function uniRecords(nm){
+  const by={}, st=DB.students.find(s=>s.name===nm)||{}, high=(st.stype==='high')||/고/.test(st.grade||'');
+  const put=(d,o)=>{ const t=by[d]=by[d]||{date:d}; Object.keys(o).forEach(k=>{ if(phS(t[k])===''&&phS(o[k])!=='') t[k]=phS(o[k]); }); };
+  const attL={집중:'집중O',산만:'집중X'};
+  for(const cid in (DB.classLog||{})) for(const d in (DB.classLog[cid]||{})){
+    const r=DB.classLog[cid][d]&&DB.classLog[cid][d][nm]; if(!r) continue;
+    const t=[], w=(l,v)=>{ if(phS(l)&&phS(v)!=='') t.push(phS(l)+' '+phS(v).replace(/개$/,'')+'개 틀림'); };
+    w('단어',r.tWord); w('백지',r.tBaek); w('종합',r.tJong); if(phS(r.mock)) t.push('모의고사 '+phS(r.mock)+'점');
+    [[r.exN1,r.exW1],[r.exN2,r.exW2]].forEach(([n,v])=>{ if(phS(v)!=='') w(n,v); else if(phS(n)) t.push(phS(n)); });
+    put(d,{sess:phS(r.sess).replace(/[^0-9]/g,''),attend:r.attend==='지각'&&phS(r.lateMin)?'지각 '+phS(r.lateMin).replace(/분$/,'')+'분':r.attend,dur:r.dur,att:attL[r.att]||r.att,prog:r.prog,hw:r.hw,hwX:r.hwX,pct:phS(r.hwpct).replace(/[^0-9]/g,''),hwDone:phHwDone(d,nm,r),test:t.join(' / '),memo:r.memo});
+  }
+  // 수업 진도 화면에서만 적은 회차도 포함
+  ((DB.lessons&&DB.lessons[nm]&&DB.lessons[nm].rows)||[]).forEach(r=>{
+    if(!r||!r.date) return;
+    const t=[]; if(r.word!=null&&r.word!=='') t.push('단어 '+r.word+'개 틀림'); if(r.baek!=null&&r.baek!=='') t.push('백지 '+r.baek+'개 틀림');
+    if(r.dan!=null&&r.dan!=='') t.push(high?'모의고사 '+r.dan+'점':'종합 '+r.dan+'개 틀림'); if(r.exTests) t.push(r.exTests);
+    put(r.date,{sess:phS(r.no).replace(/[^0-9]/g,''),attend:r.late?'지각 '+r.late+'분':'',att:r.att,prog:r.content,hw:r.hwA,hwX:r.hw,pct:phS(r.rate).replace(/[^0-9]/g,''),test:t.join(' / '),memo:getCfg().note===true?r.note:''});
+  });
+  return Object.values(by).filter(r=>['attend','att','prog','hw','hwX','test','memo'].some(k=>r[k])).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function uniCycles(nm){
+  const out=[]; let last=0;
+  uniRecords(nm).forEach(r=>{
+    const n=parseInt(r.sess), miss=isNaN(n), skip=miss&&r.attend==='결석';
+    if(!out.length||(miss?(!skip&&last>=8):n<last)){ out.push([]); last=0; }
+    if(!skip) last=r.n=miss?last+1:n;
+    out[out.length-1].push(r);
+  });
+  return out;
+}
+function uniParentText(nm,cyc){
+  const L=[], fd=d=>{ const p=d.split('-').map(Number); return p[1]+'/'+p[2]+'('+['일','월','화','수','목','금','토'][new Date(p[0],p[1]-1,p[2]).getDay()]+')'; };
+  const blk=(h,v)=>{ if(!v) return; const a=v.split('\n').map(x=>x.replace(/\s+$/,'')).filter(Boolean); if(a.length===1) L.push(h+': '+phNoNum(a[0])); else { L.push(h); a.forEach(x=>L.push(x)); } };
+  L.push('[엑설런스 영어] '+nm+' '+(cyc.length&&cyc.some(r=>r.n>=8)?'8회차':'현재까지')+' 수업 기록 😊');
+  L.push('기간: '+fd(cyc[0].date)+' ~ '+fd(cyc[cyc.length-1].date));
+  cyc.forEach(r=>{
+    L.push('','━━━━━━━━━━','🗓 '+(r.n?r.n+'회차 · ':'')+fd(r.date));
+    const a=[]; if(r.attend) a.push('출결: '+r.attend); if(r.att) a.push('학습 태도: '+r.att); if(a.length) L.push('🙂 '+a.join(' / '));
+    blk('📌 진도',r.prog); blk('✔️ 숙제',r.hw);
+    const h=[]; if(r.pct) h.push(r.pct+'%'); if(r.hwDone) h.push(r.hwDone+'개 완료'); if(h.length) L.push('📋 지난 숙제: '+h.join(' · '));
+    blk('❗ 안 해온 숙제',r.hwX); if(r.test) L.push('📊 TEST: '+r.test); blk('📢 전달사항',r.memo);
+  });
+  const ld=(DB.lessons&&DB.lessons[nm])||{};
+  if(cyc===uniLastCyc&&(phS(ld.summary)||phS(ld.goal))){ L.push('','━━━━━━━━━━'); if(phS(ld.summary)) L.push('📝 총평: '+phS(ld.summary)); if(phS(ld.goal)) L.push('🎯 다음 목표: '+phS(ld.goal)); }
+  L.push('','늘 관심 가져주셔서 감사합니다 🙏');
+  return L.join('\n');
+}
+let uniLastCyc=null;
+function uniParentBlock(nm){
+  if(_uniCycNm!==nm){ _uniCyc=null; _uniCycNm=nm; }
+  const cs=uniCycles(nm); if(!cs.length) return '';
+  uniLastCyc=cs[cs.length-1];
+  const i=_uniCyc!=null&&cs[_uniCyc]?_uniCyc:cs.length-1, c=cs[i];
+  const opts=cs.map((x,k)=>`<option value="${k}" ${k===i?'selected':''}>${x[0].date.slice(2)} ~ ${x[x.length-1].date.slice(2)} (${x.length}회 기록)</option>`).reverse().join('');
+  return `<div class="uni-block"><div class="uni-hd" style="flex-wrap:wrap"><span>💌</span><h4>학부모 전달문 — 회차별 수업 기록</h4>
+    <select class="fsel" style="width:auto;padding:5px 8px;font-size:11px" onchange="_uniCyc=+this.value;renderUnified(_uniCycNm)">${opts}</select>
+    <button class="btn b-blue b-sm" onclick="uniCopyParent()">📋 전체 복사</button></div>
+    <div style="padding:14px 20px"><div style="font-size:11px;color:var(--ink3);margin-bottom:6px">개별맞춤에 적은 출결·태도·진도·숙제·시험·전달사항이 자동으로 모입니다. 여기서 고친 글은 복사할 때만 쓰이고 저장되지 않아요.</div>
+    <textarea id="uniParentText" class="fta" style="width:100%;min-height:420px;line-height:1.7">${clEsc(uniParentText(nm,c))}</textarea></div></div>`;
+}
+function uniCopyParent(){
+  const t=document.getElementById('uniParentText'); if(!t) return;
+  navigator.clipboard.writeText(t.value).then(()=>toast('📋 복사 완료! 카톡에 붙여넣으세요')).catch(()=>{ t.select(); document.execCommand('copy'); toast('📋 복사 완료!'); });
+}
 function renderUnifiedInit(){
   ensureStudentRecords(); if(typeof clCleanupOrphans==='function') clCleanupOrphans(); if(typeof clBackfillLessons==='function') clBackfillLessons();
   const sel=document.getElementById('uniSel');if(!sel)return;
@@ -3753,6 +3821,7 @@ function renderUnified(nm){
       <b style="color:var(--amber)">🎯 다음 목표 :</b> ${ld.goal||'—'}</div>`;
   }else{html+=`<div style="padding:20px;text-align:center;color:var(--ink3);font-size:12px">수업 기록 없음</div>`;}
   html+=`</div></div>`;
+  html+=uniParentBlock(nm);
   // 성적 추이 + 차트
   html+=`<div class="g2" style="margin-top:0">`;
   if(sd){
