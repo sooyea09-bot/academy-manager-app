@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v53 -->
+<!-- build: v54 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -2094,7 +2094,7 @@ function phHwDone(date,nm,r){
 function clXText(r){
   const x=r&&r.clX; if(!x) return '';
   const a=[]; if(x.attend) a.push('출결: '+x.attend); if(x.dur) a.push('수업시간: '+String(x.dur).replace(/\s*시간$/,'')+'시간');
-  if(x.hwDone) a.push('지난 숙제 해옴: '+x.hwDone); if(x.jong) a.push('종합시험: '+x.jong+'개 틀림');
+  if(x.hwDone) a.push('지난 숙제 해옴: '+x.hwDone);
   return a.join('  ·  ')+(x.memo?(a.length?'\n':'')+'📢 전달사항: '+x.memo:'');
 }
 // 개별맞춤에서 값을 지우면 수업 진도·통합에 남은 값도 지운다
@@ -3376,23 +3376,11 @@ const _esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function _buildUniReportHtml(nm){
   const st=DB.students.find(s=>s.name===nm)||{};
   const ld=DB.lessons[nm]||{};
-  const stype=st.stype||'mid';
-  const db=stype==='mid'?DB.scMid:DB.scHigh;
-  const sd=db[nm];
   const cfg=getCfg();
-  const fields=getCfgFields(stype);
   const showHw=cfg.hw!==false;
   const showAtt=cfg.att!==false;
   const showNote=cfg.note===true;
-  const scoreCols=fields.slice(0,6);
   const today=new Date().toLocaleDateString('ko-KR');
-
-  // 차트 캡처 (원본 DOM의 #uniCvs)
-  let chartImg='';
-  try{
-    const c=document.getElementById('uniCvs');
-    if(c)chartImg=c.toDataURL('image/png');
-  }catch(e){}
 
   // ── 헤더
   let out=`
@@ -3404,7 +3392,7 @@ function _buildUniReportHtml(nm){
     </div>
   </div>`;
 
-  // ── 수업 진도 + 태도 + 점수 테이블
+  // ── 수업 진도 + 태도 테이블
   out+=`<div style="margin-bottom:14px">
     <div style="font-size:13px;font-weight:800;margin-bottom:6px;color:#111">📚 8회차 수업 진도</div>
     <table style="width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed">
@@ -3414,7 +3402,6 @@ function _buildUniReportHtml(nm){
         <col style="width:auto">
         ${showHw?'<col style="width:auto"><col style="width:auto">':''}
         <col style="width:42px">
-        ${scoreCols.map(()=>'<col style="width:38px">').join('')}
         ${showAtt?'<col style="width:74px">':''}
         ${showNote?'<col style="width:90px">':''}
       </colgroup>
@@ -3425,14 +3412,12 @@ function _buildUniReportHtml(nm){
           <th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">수업 내용</th>
           ${showHw?'<th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">오늘 숙제</th><th style="border:1px solid #d0d4dc;padding:6px 6px;font-size:10px;font-weight:800;color:#222;text-align:left">숙제 미완료</th>':''}
           <th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">완료도</th>
-          ${scoreCols.map(f=>`<th style="border:1px solid #d0d4dc;padding:6px 2px;font-size:9px;font-weight:800;color:#222;line-height:1.3">${_esc(f.label)}<br><span style="color:${f.dir==='up'?'#1a8b3c':'#c93030'};font-size:8px">${f.dir==='up'?'점수':'틀린수'}</span></th>`).join('')}
           ${showAtt?'<th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">수업 태도</th>':''}
           ${showNote?'<th style="border:1px solid #d0d4dc;padding:6px 4px;font-size:10px;font-weight:800;color:#222">특이사항</th>':''}
         </tr>
       </thead>
       <tbody>`;
 
-  const scoreKeys=['word','baek','dan','rev','ext1','ext2'];
   const rows=ld.rows||[];
   if(rows.length){
     rows.forEach((r,ri)=>{
@@ -3443,15 +3428,14 @@ function _buildUniReportHtml(nm){
         <td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#111;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.content||'—')}${exBadge(r)}</td>
         ${showHw?`<td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#333;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.hwA||'—')}</td><td style="border:1px solid #d0d4dc;padding:8px 6px;font-size:11px;line-height:1.55;color:#333;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.hw||'—')}</td>`:''}
         <td style="border:1px solid #d0d4dc;padding:8px 4px;text-align:center;font-size:11px;font-weight:700;vertical-align:top">${_esc(r.rate||'—')}</td>
-        ${scoreCols.map((f,fi)=>`<td style="border:1px solid #d0d4dc;padding:8px 2px;text-align:center;font-size:11px;vertical-align:top">${_scCell(r[scoreKeys[fi]],f.dir)}</td>`).join('')}
         ${showAtt?`<td style="border:1px solid #d0d4dc;padding:8px 4px;text-align:center;vertical-align:top">${_attCell(r.att)}</td>`:''}
         ${showNote?`<td style="border:1px solid #d0d4dc;padding:8px 4px;font-size:10px;color:#555;white-space:pre-wrap;word-break:break-word;vertical-align:top">${_esc(r.note||'—')}</td>`:''}
       </tr>`;
       const xt=clXText(r);
-      if(xt) out+=`<tr style="background:${bg}"><td colspan="${3+(showHw?2:0)+1+scoreCols.length+(showAtt?1:0)+(showNote?1:0)}" style="border:1px solid #d0d4dc;padding:6px 10px;font-size:10.5px;line-height:1.6;color:#333;white-space:pre-wrap;word-break:break-word">${_esc(xt)}</td></tr>`;
+      if(xt) out+=`<tr style="background:${bg}"><td colspan="${3+(showHw?2:0)+1+(showAtt?1:0)+(showNote?1:0)}" style="border:1px solid #d0d4dc;padding:6px 10px;font-size:10.5px;line-height:1.6;color:#333;white-space:pre-wrap;word-break:break-word">${_esc(xt)}</td></tr>`;
     });
   }else{
-    const cols=3+(showHw?2:0)+1+scoreCols.length+(showAtt?1:0)+(showNote?1:0);
+    const cols=3+(showHw?2:0)+1+(showAtt?1:0)+(showNote?1:0);
     out+=`<tr><td colspan="${cols}" style="border:1px solid #d0d4dc;padding:18px;text-align:center;color:#888;font-size:11px">수업 기록 없음</td></tr>`;
   }
   out+=`</tbody></table></div>`;
@@ -3461,38 +3445,6 @@ function _buildUniReportHtml(nm){
     <div><b style="color:#111">📝 총평 :</b> ${_esc(ld.summary||'—')}</div>
     <div style="margin-top:4px"><b style="color:#b27a00">🎯 다음 목표 :</b> ${_esc(ld.goal||'—')}</div>
   </div>`;
-
-  // ── 성적 추이 테이블
-  if(sd){
-    sd.rows.forEach((r,ri)=>{if(fields[ri]){r.label=fields[ri].label;r.dir=fields[ri].dir;}});
-    out+=`<div style="margin-bottom:14px">
-      <div style="font-size:13px;font-weight:800;margin-bottom:6px;color:#111">📊 성적 추이 (1~8회)</div>
-      <table style="width:100%;border-collapse:collapse;font-size:11px">
-        <thead><tr style="background:#f3f4f6">
-          <th style="border:1px solid #d0d4dc;padding:6px 8px;text-align:left;font-weight:800;color:#222">항목</th>
-          ${[1,2,3,4,5,6,7,8].map(i=>`<th style="border:1px solid #d0d4dc;padding:6px 4px;font-weight:800;color:#222">${i}회</th>`).join('')}
-          <th style="border:1px solid #d0d4dc;padding:6px 4px;font-weight:800;color:#222">평균</th>
-        </tr></thead><tbody>`;
-    sd.rows.forEach(r=>{
-      const vs=r.vals.filter(v=>v!=null);
-      const avg=vs.length?(vs.reduce((a,b)=>a+b,0)/vs.length).toFixed(1):'—';
-      out+=`<tr>
-        <td style="border:1px solid #d0d4dc;padding:6px 8px;font-weight:700;color:#111">${_esc(r.label)} <span style="color:${r.dir==='up'?'#1a8b3c':'#c93030'};font-size:9px;font-weight:600">${r.dir==='up'?'점수':'틀린수'}</span></td>
-        ${r.vals.map(v=>`<td style="border:1px solid #d0d4dc;padding:6px 4px;text-align:center">${_scCell(v,r.dir)}</td>`).join('')}
-        <td style="border:1px solid #d0d4dc;padding:6px 4px;text-align:center;font-weight:700;color:#444">${avg}</td>
-      </tr>`;
-    });
-    out+=`</tbody></table></div>`;
-
-    if(chartImg){
-      out+=`<div style="margin-bottom:14px">
-        <div style="font-size:13px;font-weight:800;margin-bottom:6px;color:#111">📈 성적 차트</div>
-        <div style="border:1px solid #d0d4dc;border-radius:6px;padding:10px;text-align:center;background:#fff">
-          <img src="${chartImg}" style="max-width:100%;max-height:280px;object-fit:contain">
-        </div>
-      </div>`;
-    }
-  }
 
   return out;
 }
@@ -3810,16 +3762,14 @@ function renderUnifiedInit(){
 function renderUnified(nm){
   if(!nm)return;
   const ld=DB.lessons[nm];if(ld&&ld.rows) clSortLessonRows(ld.rows);const st=DB.students.find(s=>s.name===nm);
-  const tab=st?.stype||'mid';if(typeof uniSyncScores==='function')uniSyncScores(nm,tab);const db=tab==='mid'?DB.scMid:DB.scHigh;const sd=db[nm];
-  const cfg=getCfg();const fields=getCfgFields(tab);
+  const tab=st?.stype||'mid';if(typeof uniSyncScores==='function')uniSyncScores(nm,tab);
+  const cfg=getCfg();
   const showHw=cfg.hw!==false;const showAtt=cfg.att!==false;const showNote=cfg.note===true;
-  const scoreCols=fields.slice(0,6); // 최대 6개 (수업진도와 동일)
   let html=`<div class="uni-block"><div class="uni-hd"><span style="font-size:16px">🗂</span><h4>${nm} — 8회차 종합 피드백 리포트</h4><span style="font-size:11px;color:var(--ink3)">${st?.grade||''} · ${st?.school||''} · ${ld?.period||'—'} · 출석 ${ld?.attend||'—'}</span></div>`;
   // 그리드 컬럼 — 수업진도와 동일하게
   let colDefs=['46px','84px','1fr'];
   if(showHw){colDefs.push('1fr');colDefs.push('1fr');}
   colDefs.push('54px');
-  scoreCols.forEach(()=>colDefs.push('56px'));
   if(showAtt)colDefs.push('110px');
   if(showNote)colDefs.push('90px');
   const gs=`display:grid;grid-template-columns:${colDefs.join(' ')}`;
@@ -3828,12 +3778,10 @@ function renderUnified(nm){
   if(showHw)hd+=`<div style="font-size:10.5px">오늘 숙제</div>`;
   if(showHw)hd+=`<div style="font-size:10.5px">오늘 숙제 미완료</div>`;
   hd+=`<div style="justify-content:center;font-size:10.5px">완료도</div>`;
-  scoreCols.forEach(f=>{hd+=`<div style="justify-content:center;font-size:10px;font-weight:700;line-height:1.4">${f.label}<br><span style="color:${f.dir==='up'?'var(--green)':'var(--red)'};font-size:9px">${f.dir==='up'?'점수':'틀린수'}</span></div>`;});
   if(showAtt)hd+=`<div style="justify-content:center;font-size:10.5px">수업 태도</div>`;
   if(showNote)hd+=`<div style="font-size:10.5px">특이사항</div>`;
   html+=`<div><div class="lg-hd" style="${gs}">${hd}</div>`;
   if(ld?.rows?.length){
-    const scoreKeys=['word','baek','dan','rev','ext1','ext2'];
     html+=ld.rows.map((r,ri)=>{
       let row=`<div style="font-weight:700;font-family:var(--M);justify-content:center;color:var(--ink);padding:9px 8px 9px 16px;">${r.no||'—'}</div>`;
       row+=`<div style="color:var(--ink3);font-size:11px">${r.date?.slice(5)||''}${r.late?' '+lateBadge(r.late):''}</div>`;
@@ -3841,7 +3789,6 @@ function renderUnified(nm){
       if(showHw)row+=`<div style="line-height:1.5;white-space:pre-wrap;font-size:12px">${r.hwA||'—'}</div>`;
       if(showHw)row+=`<div style="line-height:1.5;white-space:pre-wrap;font-size:12px;color:var(--ink3)">${r.hw||'—'}</div>`;
       row+=`<div style="justify-content:center">${r.rate||'—'}</div>`;
-      scoreCols.forEach((f,fi)=>{const v=r[scoreKeys[fi]];row+=`<div style="justify-content:center">${scV(v,f.dir)}</div>`;});
       if(showAtt)row+=`<div style="justify-content:center">${attB(r.att)}</div>`;
       if(showNote)row+=`<div style="font-size:11px;color:var(--ink3)">${r.note||'—'}</div>`;
       const xt=clXText(r); if(xt)row+=`<div style="grid-column:1/-1;display:block;white-space:pre-wrap;font-size:11.5px;line-height:1.6;color:var(--ink2);padding:4px 16px 9px">${clEsc(xt)}</div>`;
@@ -3853,21 +3800,7 @@ function renderUnified(nm){
   }else{html+=`<div style="padding:20px;text-align:center;color:var(--ink3);font-size:12px">수업 기록 없음</div>`;}
   html+=`</div></div>`;
   html+=uniParentBlock(nm);
-  // 성적 추이 + 차트
-  html+=`<div class="g2" style="margin-top:0">`;
-  if(sd){
-    sd.rows.forEach((r,ri)=>{if(fields[ri]){r.label=fields[ri].label;r.dir=fields[ri].dir;}});
-    html+=`<div class="uni-block"><div class="uni-hd"><span>📊</span><h4>성적 추이 (${fields.slice(0,sd.rows.length).map(f=>f.label).join(' · ')})</h4></div>`;
-    html+=`<div class="tw"><table><thead><tr><th>항목</th>${[1,2,3,4,5,6,7,8].map(i=>`<th>${i}회</th>`).join('')}<th>평균</th></tr></thead><tbody>`;
-    sd.rows.forEach(r=>{const vs=r.vals.filter(v=>v!=null);const avg=vs.length?(vs.reduce((a,b)=>a+b,0)/vs.length).toFixed(1):'—';html+=`<tr><td><b>${r.label}</b><br><span style="font-size:9px;color:${r.dir==='up'?'var(--green)':'var(--red)'}">${r.dir==='up'?'점수':'틀린수'}</span></td>${r.vals.map(v=>`<td class="sv">${scV(v,r.dir)}</td>`).join('')}<td class="sv sv-N">${avg}</td></tr>`;});
-    html+=`</tbody></table></div></div>`;
-    html+=`<div class="uni-block"><div class="uni-hd"><span>📈</span><h4>성적 차트</h4></div><div style="padding:16px 20px"><canvas id="uniCvs" height="160"></canvas></div></div>`;
-  }else{
-    html+=`<div class="uni-block"><div style="padding:20px;text-align:center;color:var(--ink3);font-size:12px">성적 데이터 없음<br><small>수업 진도에서 점수를 입력하면 자동으로 표시됩니다</small></div></div><div></div>`;
-  }
-  html+=`</div>`;
   document.getElementById('uniBody').innerHTML=html;
-  if(sd){setTimeout(()=>{const c=document.getElementById('uniCvs');if(c)drawChart(nm,tab,'uniCvs');},50);}
 }
 
 /* ═══════════════ EXAM ═══════════════ */
