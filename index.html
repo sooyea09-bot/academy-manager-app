@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v52 -->
+<!-- build: v53 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -2024,6 +2024,30 @@ function phSection(cid,date,nm){
     <button class="btn b-ghost b-sm" style="width:100%" onclick="${act('hwAdd')}">＋ 숙제 추가</button></div>`;
   return h;
 }
+// 추가 시험: r.exs=[{n:시험명,w:틀린수}] (예전 2칸 exN1~exW2 기록은 자동으로 옮겨 읽는다)
+function exList(r){
+  if(Array.isArray(r.exs)) return r.exs;
+  return [[r.exN1,r.exW1],[r.exN2,r.exW2]].filter(x=>phS(x[0])||phS(x[1])!=='').map(x=>({n:phS(x[0]),w:phS(x[1])}));
+}
+// 내용이 있는 시험만 (시험명을 안 적었으면 '추가시험')
+function exFilled(r){ return exList(r).filter(x=>phS(x.n)||phS(x.w)!=='').map(x=>({n:phS(x.n)||'추가시험',w:phS(x.w).replace(/개$/,'')})); }
+function exAct(cid,date,nm,act,i,val){
+  const r=clRec(cid,date,nm); r.exs=exList(r);
+  if(act==='add') r.exs.push({n:'',w:''});
+  else if(act==='del'){ const x=r.exs[i]; if((phS(x.n)||phS(x.w)!=='')&&!confirm((phS(x.n)||'이 시험')+' 칸을 삭제할까요?')) return; r.exs.splice(i,1); }
+  else r.exs[i][act]=val;
+  [0,1].forEach(k=>{ const x=r.exs[k]||{}; r['exN'+(k+1)]=x.n||''; r['exW'+(k+1)]=x.w||''; });
+  clSyncToLesson(cid,date,nm); clSave(); clRefreshHead();
+  if(act==='add'||act==='del') document.querySelectorAll('[data-ex]').forEach(el=>{ if(el.dataset.ex!==nm) return; el.innerHTML=exSection(cid,date,nm); if(act==='add'){ const q=el.querySelectorAll('.ex-n'); if(q.length) q[q.length-1].focus(); } });
+}
+function exSection(cid,date,nm){
+  const r=clRec(cid,date,nm), en=clEsc(nm), js=(a,i,v)=>`exAct(${cid},'${date}','${en}','${a}',${i||0}${v?','+v:''})`;
+  const w='flex:0 0 72px;width:72px;text-align:center;padding:5px 4px';
+  return `<div class="cl-lbl">추가 시험 <span style="color:#8A5B14;font-weight:600">(틀린 개수 · 카톡·통합 반영)</span></div>
+    <div class="ph-row" style="margin-bottom:5px"><div style="flex:1;font-size:12px;font-weight:700;padding-left:8px">🔤 단어</div><input class="fi" inputmode="numeric" style="${w}" placeholder="틀린수" value="${clEsc(r.tWord)}" oninput="clSet(${cid},'${date}','${en}','tWord',this.value)"><span style="width:20px"></span></div>
+    ${exList(r).map((x,i)=>`<div class="ph-row" style="margin-bottom:5px"><input class="fi ex-n" style="flex:1;min-width:0;padding:5px 8px" placeholder="시험명 (예: 문법, 단어 2차)" value="${clEsc(x.n)}" oninput="${js('n',i,'this.value')}"><input class="fi" inputmode="numeric" style="${w}" placeholder="틀린수" value="${clEsc(x.w)}" oninput="${js('w',i,'this.value')}"><button class="ph-x" style="width:20px" title="시험 칸 삭제" onclick="${js('del',i)}">✕</button></div>`).join('')}
+    <button class="btn b-ghost b-sm" style="width:100%" onclick="${js('add')}">＋ 시험 추가</button>`;
+}
 function clCard(cls,nm){
   const st=DB.students.find(s=>s.name===nm)||{};
   const r=clRec(cls.id,curClassDate,nm);
@@ -2050,15 +2074,11 @@ function clCard(cls,nm){
     <div data-ph="${en}" class="ph-wrap">${phSection(cid,d,nm)}</div>
     <div style="display:flex;align-items:center;gap:8px;"><span class="cl-lbl" style="margin:0">숙제상태</span><select class="fsel" style="width:96px;padding:5px 8px;font-size:11px" onchange="clSet(${cid},'${d}','${en}','hwpct',this.value)">${['','100','90','80','70','60','50','40','30','20','10','0'].map(v=>`<option value="${v}" ${String(r.hwpct||'')===v?'selected':''}>${v===''?'선택':v+'%'}</option>`).join('')}</select></div>
     <div><div class="cl-lbl">TEST 틀린 개수</div><div style="display:flex;gap:6px">
-      <div style="flex:1"><input class="fi" style="text-align:center;padding:5px 3px" placeholder="단어" value="${clEsc(r.tWord)}" oninput="clSet(${cid},'${d}','${en}','tWord',this.value)"></div>
       <div style="flex:1"><input class="fi" style="text-align:center;padding:5px 3px" placeholder="백지" value="${clEsc(r.tBaek)}" oninput="clSet(${cid},'${d}','${en}','tBaek',this.value)"></div>
       <div style="flex:1"><input class="fi" style="text-align:center;padding:5px 3px" placeholder="종합" value="${clEsc(r.tJong)}" oninput="clSet(${cid},'${d}','${en}','tJong',this.value)"></div>
-    </div><div style="font-size:9.5px;color:#aaa;margin-top:2px;display:flex;gap:6px"><span style="flex:1;text-align:center">단어</span><span style="flex:1;text-align:center">백지</span><span style="flex:1;text-align:center">종합</span></div></div>
+    </div><div style="font-size:9.5px;color:#aaa;margin-top:2px;display:flex;gap:6px"><span style="flex:1;text-align:center">백지</span><span style="flex:1;text-align:center">종합</span></div></div>
     ${high?`<div><div class="cl-lbl">모의고사 점수 <span style="color:#5A1E8A;font-weight:600">(고등 · 100점 만점)</span></div><input class="fi" type="number" min="0" max="100" placeholder="예: 85 (1~100)" value="${clEsc(r.mock)}" oninput="clSet(${cid},'${d}','${en}','mock',this.value)"></div>`:''}
-    <div><div class="cl-lbl">추가 시험 <span style="color:#8A5B14;font-weight:600">(직접 입력 · 카톡 반영)</span></div>
-      <div style="display:flex;gap:6px;margin-bottom:5px"><input class="fi" style="flex:2;padding:5px 8px" placeholder="시험명" value="${clEsc(r.exN1)}" oninput="clSet(${cid},'${d}','${en}','exN1',this.value)"><input class="fi" style="flex:1;text-align:center;padding:5px 4px" placeholder="틀린수" value="${clEsc(r.exW1)}" oninput="clSet(${cid},'${d}','${en}','exW1',this.value)"></div>
-      <div style="display:flex;gap:6px"><input class="fi" style="flex:2;padding:5px 8px" placeholder="시험명" value="${clEsc(r.exN2)}" oninput="clSet(${cid},'${d}','${en}','exN2',this.value)"><input class="fi" style="flex:1;text-align:center;padding:5px 4px" placeholder="틀린수" value="${clEsc(r.exW2)}" oninput="clSet(${cid},'${d}','${en}','exW2',this.value)"></div>
-    </div>
+    <div data-ex="${en}">${exSection(cid,d,nm)}</div>
     <div><div class="cl-lbl">수업 태도</div><div style="display:flex;gap:4px;flex-wrap:wrap">${chip('att','집중','집중O','#1A6B3C')}${chip('att','보통','보통','#C48A22')}${chip('att','산만','산만/집중X','#E03E3E')}${chip('att','졸음','졸음','#6a6a6a')}</div></div>
     <div><div class="cl-lbl">특이사항 · 전달사항 <span style="color:#3D6FFF;font-weight:600">(카톡에 전달)</span></div><textarea class="fta" style="min-height:40px" placeholder="학부모께 전달할 내용 (여러 줄 가능)" oninput="clSet(${cid},'${d}','${en}','memo',this.value)">${clEsc(r.memo)}</textarea></div>
   </div>`;
@@ -2089,7 +2109,7 @@ function clClearLesson(cid,date,nm,field){
 function clSyncToLesson(cid,date,nm){
   const r=DB.classLog&&DB.classLog[cid]&&DB.classLog[cid][date]&&DB.classLog[cid][date][nm];
   if(!r) return;
-  const has=['prog','hw','hwX','tWord','tBaek','tJong','mock','att','attend','sess','hwpct','memo','dur','lateMin','exN1','exW1','exN2','exW2'].some(k=>r[k]!=null&&r[k]!=='')||phHwDone(date,nm,r)!=='';
+  const has=['prog','hw','hwX','tWord','tBaek','tJong','mock','att','attend','sess','hwpct','memo','dur','lateMin'].some(k=>r[k]!=null&&r[k]!=='')||exFilled(r).length>0||phHwDone(date,nm,r)!=='';
   DB.lessons=DB.lessons||{};
   const snRaw=String(r.sess||'').replace(/\s*회차?\s*$/,'').trim();
   const key='D'+cid+'#'+date;
@@ -2116,7 +2136,7 @@ function clSyncToLesson(cid,date,nm){
   { const dn=high?num(r.mock):num(r.tJong); if(dn!=null) data.dan=dn; }
   { const at=attMap[r.att]||r.att; if(at) data.att=at; }
   if(r.attend==='지각'){ const lm2=num(r.lateMin); if(lm2!=null) data.late=lm2; }
-  { const ex=[]; const ef=(nm2,v)=>{const n=String(v==null?'':v).trim();const t2=String(nm2||'').trim();if(t2)ex.push(t2+(n!==''?' '+n+'개 틀림':''));}; ef(r.exN1,r.exW1); ef(r.exN2,r.exW2); data.exTests=ex.join(' · '); }
+  data.exTests=exFilled(r).map(x=>x.n+(x.w!==''?' '+x.w+'개 틀림':'')).join(' · ');
   data.clX={attend:s2(r.attend),dur:s2(r.dur),jong:high?s2(r.tJong):'',hwDone:phHwDone(date,nm,r),memo:s2(r.memo)};
   let target;
   if(row){ Object.assign(row,data); target=row; }
@@ -2159,7 +2179,7 @@ function clBuildMsg(cls,nm,target){
   const att2=r.attend?(r.attend==='지각'?('지각'+(lm?` ${lm}분`:'')):r.attend):'';
   const mk=String(r.mock||'').replace(/[^0-9.]/g,'');
   const tW=String(r.tWord==null?'':r.tWord).trim(),tB=String(r.tBaek==null?'':r.tBaek).trim(),tJ=String(r.tJong==null?'':r.tJong).trim();
-  const testLines=()=>{const a=[];const f=(lb,n)=>{if(n!=='')a.push(`· ${lb}시험: ${n}개 틀림${n==='0'?' (만점! 🎉)':''}`);};f('단어',tW);f('백지',tB);f('종합문제',tJ);const cx=(nm,v)=>{nm=String(nm||'').trim();const n=String(v==null?'':v).trim();if(nm&&n!=='')a.push(`· ${nm}: ${n}개 틀림${n==='0'?' (만점! 🎉)':''}`);};cx(r.exN1,r.exW1);cx(r.exN2,r.exW2);return a;};
+  const testLines=()=>{const a=[];const f=(lb,n)=>{if(n!=='')a.push(`· ${lb}시험: ${n}개 틀림${n==='0'?' (만점! 🎉)':''}`);};f('단어',tW);f('백지',tB);f('종합문제',tJ);const cx=(nm,v)=>{nm=String(nm||'').trim();const n=String(v==null?'':v).trim();if(nm&&n!=='')a.push(`· ${nm}: ${n}개 틀림${n==='0'?' (만점! 🎉)':''}`);};exFilled(r).forEach(x=>cx(x.n,x.w));return a;};
   const pushLines=(val)=>{ String(val==null?'':val).replace(/\r/g,'').split('\n').map(x=>x.replace(/\s+$/,'')).filter(x=>x.trim()).forEach(x=>L.push(x)); };
   if(target==='parent'){
     L.push(`[엑설런스 영어] ${nm} 수업 안내 😊`);
@@ -3722,7 +3742,7 @@ function uniRecords(nm){
     const r=DB.classLog[cid][d]&&DB.classLog[cid][d][nm]; if(!r) continue;
     const t=[], w=(l,v)=>{ if(phS(l)&&phS(v)!=='') t.push(phS(l)+' '+phS(v).replace(/개$/,'')+'개 틀림'); };
     w('단어',r.tWord); w('백지',r.tBaek); w('종합',r.tJong); if(phS(r.mock)) t.push('모의고사 '+phS(r.mock)+'점');
-    [[r.exN1,r.exW1],[r.exN2,r.exW2]].forEach(([n,v])=>{ if(phS(v)!=='') w(n,v); else if(phS(n)) t.push(phS(n)); });
+    exFilled(r).forEach(x=>{ if(x.w!=='') w(x.n,x.w); else t.push(x.n); });
     put(d,{sess:phS(r.sess).replace(/[^0-9]/g,''),attend:r.attend==='지각'&&phS(r.lateMin)?'지각 '+phS(r.lateMin).replace(/분$/,'')+'분':r.attend,dur:r.dur,att:attL[r.att]||r.att,prog:r.prog,hw:r.hw,hwX:r.hwX,pct:phS(r.hwpct).replace(/[^0-9]/g,''),hwDone:phHwDone(d,nm,r),test:t.join(' / '),memo:r.memo});
   }
   // 수업 진도 화면에서만 적은 회차도 포함
