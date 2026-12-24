@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v51 -->
+<!-- build: v52 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -3075,17 +3075,26 @@ function refreshDerived(){
   try{ if(document.getElementById('page-scores')?.classList.contains('on'))renderScores(); }catch(e){}
 }
 
-/* ─ 8회차 완료 알림: 8/16/24…회차 마다 학부모 안내 팝업 ─ */
+/* ─ 8회차 완료 알림: 확인한 8회차 수업일(ack8)을 저장해 같은 8회차는 다시 안 띄우고, 다음 8회차가 끝나면 새로 띄운다 ─ */
 let _milestonesActive=[];
+function _mileMigrate(){
+  let ch=false; const today=clToday();
+  Object.keys(DB.lessons||{}).forEach(nm=>{ const ld=DB.lessons[nm]; if(!ld||!ld.notified8||ld.ack8) return;
+    let d=''; uniCycles(nm).forEach(c=>c.forEach(r=>{ if(r.n&&r.n%8===0&&r.date<=today&&r.date>d) d=r.date; }));
+    ld.ack8=d||'0'; ch=true; });
+  if(ch) save();
+}
 function checkMilestones(){
+  _mileMigrate();
   const items=[];
   Object.keys(DB.lessons||{}).forEach(nm=>{
     const ld=DB.lessons[nm];
     if(!ld?.rows?.length)return;
-    const count=ld.rows.length;
-    const cur=Math.floor(count/8)*8; // 8, 16, 24…
-    if(cur<8)return;
-    if((ld.notified8||0)<cur) items.push({name:nm,sessions:cur});
+    const today=clToday(); let last=null;
+    uniCycles(nm).forEach(c=>c.forEach(r=>{ if(r.n&&r.n%8===0&&r.date<=today&&(!last||r.date>last.date)) last=r; }));
+    if(!last) return;
+    if(!ld.ack8&&ld.notified8) return; // 예전 방식으로 이미 확인한 학생 (아래에서 날짜로 옮김)
+    if(!ld.ack8||ld.ack8<last.date) items.push({name:nm,sessions:last.n,date:last.date});
   });
   if(items.length){ setTimeout(()=>showMilestoneModal(items),700); }
 }
@@ -3098,8 +3107,8 @@ function showMilestoneModal(items){
     </div>
     <div id="mileList">${items.map((m,i)=>_mileCardHtml(m,i)).join('')}</div>`;
   openMod('🔔 8회차 완료 — 학부모 안내 시점',body,
-    `<button class="btn b-ghost" onclick="closeMod()">닫기</button>
-     <button class="btn b-blue" onclick="milestoneAckAll()">모두 확인 완료</button>`);
+    `<button class="btn b-ghost" onclick="closeMod()">나중에 다시 알림</button>
+     <button class="btn b-blue" onclick="milestoneAckAll()">✅ 모두 확인 (다시 안 뜨기)</button>`);
 }
 function _mileCardHtml(m,i){
   return `<div id="mile-${i}" style="border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:8px;background:#fff">
@@ -3107,6 +3116,7 @@ function _mileCardHtml(m,i){
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn b-blue b-sm" onclick="milestoneFeedback(${i})">📝 8회차 피드백 카톡</button>
       <button class="btn b-ink b-sm" onclick="milestoneTuition(${i})">💰 수강료 문자</button>
+      <button class="btn b-ghost b-sm" onclick="milestoneAck(${i})">✅ 확인</button>
       <button class="btn b-ghost b-sm" onclick="milestoneLater(${i})">⏭ 나중에</button>
     </div>
   </div>`;
@@ -3118,11 +3128,12 @@ function _mileRemoveCard(i){
 }
 function _mileMarkNotified(i){
   const m=_milestonesActive[i]; if(!m||!DB.lessons[m.name])return;
-  DB.lessons[m.name].notified8=m.sessions; save();
+  DB.lessons[m.name].notified8=m.sessions; DB.lessons[m.name].ack8=m.date; save();
 }
+function milestoneAck(i){ _mileMarkNotified(i); _mileRemoveCard(i); }
 function milestoneLater(i){ _mileRemoveCard(i); }
 function milestoneAckAll(){
-  (_milestonesActive||[]).forEach(m=>{ if(m && DB.lessons[m.name]) DB.lessons[m.name].notified8=m.sessions; });
+  (_milestonesActive||[]).forEach(m=>{ if(m && DB.lessons[m.name]){ DB.lessons[m.name].notified8=m.sessions; DB.lessons[m.name].ack8=m.date; } });
   save(); closeMod(); toast('✅ 모두 확인 처리됨');
 }
 function milestoneFeedback(i){
